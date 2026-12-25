@@ -91,6 +91,7 @@ install_kvmd() {
 	log "Installing kvmd $KVMD_VERSION"
 	local src="$WORK/kvmd" cfg=/usr/share/kvmd/configs.default unit
 	fetch_commit "$KVMD_REPO" "$KVMD_COMMIT" "$src"
+	git -C "$src" apply "$HERE"/patches/kvmd-{mainline-gadget,drive-mode}.patch
 
 	/opt/kvmd/bin/pip install --no-deps --no-index --no-build-isolation "$src"
 	ln -sf /opt/kvmd/bin/kvmd* /usr/bin/
@@ -156,6 +157,10 @@ install_board_files() {
 		dtc -@ -I dts -O dtb -o /boot/overlay-user/zero3-usb-peripheral.dtbo \
 			"$HERE/zero3-usb-peripheral.dtso"
 		echo 'user_overlays=zero3-usb-peripheral' >> /boot/armbianEnv.txt
+		# Show the whole boot and shutdown on the serial port. By default the
+		# kernel is silent and the service messages go to the board's HDMI port.
+		sed -i '/^verbosity=/d; /^console=/d' /boot/armbianEnv.txt
+		printf '%s\n' verbosity=7 console=serial >> /boot/armbianEnv.txt
 	elif [ "${ALLOW_NO_BOOT:-no}" != yes ]; then
 		echo "/boot/armbianEnv.txt is missing" >&2
 		exit 1
@@ -183,7 +188,10 @@ enable_services() {
 	# kvmd-nginx runs its own instance with its own configuration.
 	systemctl disable nginx
 	systemctl mask nginx
-	systemctl enable kvm-firstboot kvmd-otg kvmd-nbd kvmd kvmd-nginx
+	systemctl enable kvm-firstboot kvmd-otg kvmd-nbd kvmd kvmd-nginx kvm-ready-led
+	# This restores the LED state of the last shutdown, and would show the
+	# "ready" signal during the whole boot.
+	systemctl mask armbian-led-state
 }
 
 check() {

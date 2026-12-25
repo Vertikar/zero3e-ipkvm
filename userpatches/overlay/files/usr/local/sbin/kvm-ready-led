@@ -1,0 +1,29 @@
+#!/bin/bash
+# Flashes the board's LED twice and leaves it on, once the KVM can be used.
+# Until then, the LED keeps the kernel's heartbeat: a double flash every second.
+set -euo pipefail
+
+web_status() {
+	curl -sk -o /dev/null -w '%{http_code}' --max-time 5 https://127.0.0.1/api/auth/check
+}
+
+# kvmd refuses this request without a login. nginx alone gives another error.
+until systemctl is-active --quiet kvmd-otg && [ "$(web_status)" = 401 ]; do
+	sleep 2
+done
+echo "The KVM is ready"
+
+for led in /sys/class/leds/*:heartbeat; do
+	[ -e "$led" ] || continue
+	echo none > "$led/trigger"
+	echo 0 > "$led/brightness"
+	sleep 1
+	for _ in 1 2; do
+		echo 1 > "$led/brightness"
+		sleep 0.3
+		echo 0 > "$led/brightness"
+		sleep 0.3
+	done
+	sleep 0.7
+	echo default-on > "$led/trigger"
+done
