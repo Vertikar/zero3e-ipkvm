@@ -16,7 +16,12 @@ WORK=$(mktemp -d)
 QEMU_PID=
 
 cleanup() {
+	local rc=$?
 	set +e
+	if ((rc)) && [ -e "$OUT/console.log" ]; then
+		echo "-- End of the console log"
+		tail -n 60 "$OUT/console.log"
+	fi
 	[ -n "$QEMU_PID" ] && kill "$QEMU_PID" 2> /dev/null
 	mountpoint -q "$WORK/mnt" && umount "$WORK/mnt"
 	rm -rf "$WORK"
@@ -29,21 +34,36 @@ fail() {
 	exit 1
 }
 
-board() {
+ssh_once() {
 	sshpass -p 1234 ssh -p "$SSH_PORT" -o ConnectTimeout=20 -o LogLevel=ERROR \
 		-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
 		root@127.0.0.1 "$@"
+}
+
+# Runs a command on the board. Tries again when SSH itself fails (code 255).
+board() {
+	local rc try
+	for try in {1..12}; do
+		rc=0
+		ssh_once "$@" || rc=$?
+		[ "$rc" = 255 ] || return "$rc"
+		echo "SSH attempt $try failed" >&2
+		sleep 5
+	done
+	return "$rc"
 }
 
 wait_for_boot() {  # <boot ID that must be gone>
 	local deadline=$((SECONDS + 900)) id
 	while ((SECONDS < deadline)); do
 		kill -0 "$QEMU_PID" 2> /dev/null || fail "QEMU stopped"
-		id=$(board cat /proc/sys/kernel/random/boot_id 2> /dev/null || true)
+		id=$(ssh_once cat /proc/sys/kernel/random/boot_id 2> /dev/null || true)
 		if [ -n "$id" ] && [ "$id" != "$1" ]; then
 			# "degraded" is a result too, check_services looks at the details.
 			board timeout 600 systemctl is-system-running --wait || true
 			BOOT_ID=$id
+			echo "-- SSH server log"
+			board journalctl --no-pager -b -o short-monotonic -u ssh -u ssh.socket | tail -n 40
 			return
 		fi
 		sleep 5
@@ -106,7 +126,7 @@ ok "kvmd did not restart"
 
 echo "== Reboot"
 SECONDS=0
-board systemctl reboot || true
+ssh_once systemctl reboot || true
 wait_for_boot "$BOOT_ID"
 ok "rebooted in $SECONDS seconds"
 check_services reboot
