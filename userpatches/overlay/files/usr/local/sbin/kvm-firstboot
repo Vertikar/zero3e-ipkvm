@@ -1,0 +1,113 @@
+#!/bin/bash
+# Makes this device unique and sets up the rest of the SD card. If a step
+# fails or power is lost, the next boot runs the script again, so every step
+# first checks what is already there.
+set -euo pipefail
+
+MSD_DIR=/var/lib/kvmd/msd
+MSD_LABEL=KVM-MSD
+GIB=$((1024 * 1024 * 1024))
+
+log() { echo "kvm-firstboot: $*"; }
+
+setup_certificate() {
+	[ -s /etc/kvmd/nginx/ssl/server.crt ] || kvmd-gencert --do-the-thing
+	[ -s /etc/kvmd/vnc/ssl/server.crt ] || kvmd-gencert --do-the-thing --vnc
+}
+
+setup_password() {
+	[ ! -s /etc/kvmd/htpasswd ] || return 0
+	local password
+	password=$(openssl rand -hex 8 | sed 's/..../&-/g; s/-$//')
+	# Written before it is set, so that a power cut can't lose the password.
+	(umask 077 && echo "$password" > /root/kvm-password.txt)
+	printf '%s\n' "$password" | kvmd-htpasswd add --quiet --read-stdin admin
+	mkdir -p /etc/issue.d
+	cat > /etc/issue.d/kvm.issue <<-EOF
+		KVM web login: https://\4/  user: admin  password: $password
+		Change it with: kvm-passwd
+
+	EOF
+}
+
+# The root partition gets 8 GiB, or half of a small card. All the rest becomes
+# a separate partition for ISO files, which kvmd keeps read-only unless it is
+# writing to it.
+setup_storage() {
+	local root disk part_num start size disk_size sector=512 align=$((32768))
+	local root_end last msd
+
+	root=$(findmnt -nvo SOURCE /)
+	disk=/dev/$(lsblk -ndo PKNAME "$root")
+	part_num=$(< "/sys/class/block/${root##*/}/partition")
+
+	msd=$(find_msd "$disk")
+	if [ -z "$msd" ]; then
+		start=$(< "/sys/class/block/${root##*/}/start")
+		size=$(< "/sys/class/block/${root##*/}/size")
+		disk_size=$(($(blockdev --getsize64 "$disk") / sector))
+
+		root_end=$((8 * GIB / sector))
+		if ((root_end > disk_size / 2)); then
+			root_end=$((disk_size / 2))
+		fi
+		root_end=$((root_end / align * align))
+		if ((root_end < start + size)); then
+			root_end=$(((start + size + align - 1) / align * align))
+		fi
+		# Room for the backup partition table at the end of the disk.
+		last=$(((disk_size - 2048) / align * align))
+		if ((last - root_end < GIB / sector)); then
+			log "The card is too small for an ISO partition"
+			return 1
+		fi
+
+		log "Resizing $root and adding a partition for ISO files"
+		sfdisk --relocate gpt-bak-std "$disk"
+		echo "$start,$((root_end - start))" \
+			| sfdisk --no-reread --no-tell-kernel --force -N "$part_num" "$disk"
+		echo "start=$root_end, size=$((last - root_end)), type=linux, name=$MSD_LABEL" \
+			| sfdisk --no-reread --no-tell-kernel --force --append "$disk"
+		partx --update "$disk"
+		msd=$(find_msd "$disk")
+	fi
+	timeout 30 sh -c 'until [ -b "$1" ]; do sleep 0.5; done' sh "$msd" \
+		|| { log "The partition $msd did not appear"; return 1; }
+	resize2fs "$root"
+
+	if [ -z "$(blkid -p -o value -s TYPE "$msd" || true)" ]; then
+		mkfs.ext4 -q -m 0 -L "$MSD_LABEL" "$msd"
+		udevadm settle
+	fi
+	if ! grep -q 'X-kvmd.otgmsd' /etc/fstab; then
+		echo "LABEL=$MSD_LABEL $MSD_DIR ext4 nofail,nodev,nosuid,noexec,ro,errors=remount-ro,X-kvmd.otgmsd-user=kvmd 0 0" >> /etc/fstab
+		systemctl daemon-reload
+	fi
+	mountpoint -q "$MSD_DIR" || mount "$MSD_DIR"
+	kvmd-helper-otgmsd-remount rw
+	kvmd-helper-otgmsd-remount ro
+}
+
+# Reads the partition table itself, because lsblk depends on udev being done.
+find_msd() {  # <disk>
+	sfdisk --dump "$1" | awk -v name="name=\"$MSD_LABEL\"" 'index($0, name) {print $1}'
+}
+
+failed=0
+# In subshells, so that one failed step doesn't stop the others. Not in an
+# "if" or "||", because bash ignores "set -e" there.
+for step in setup_certificate setup_password setup_storage; do
+	set +e
+	(set -e; "$step")
+	rc=$?
+	set -e
+	if ((rc)); then
+		log "$step failed"
+		failed=1
+	fi
+done
+((failed == 0)) || exit 1
+
+touch /var/lib/kvm-firstboot.done
+sync
+log "Done"

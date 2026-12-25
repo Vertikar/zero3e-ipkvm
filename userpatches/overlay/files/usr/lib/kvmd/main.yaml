@@ -1,0 +1,60 @@
+# Defaults for the Radxa Zero 3E with a USB HDMI capture dongle.
+# Don't change this file, put your own settings in /etc/kvmd/override.yaml.
+# Based on configs/kvmd/main/v2-hdmiusb-rpi4.yaml from kvmd.
+
+kvmd:
+    info:
+        hw:
+            # vcgencmd only exists on the Raspberry Pi, and kvmd logs an error
+            # every few seconds without it. This always answers "not throttled".
+            vcgencmd_cmd: ["/usr/lib/kvmd/no-throttling"]
+
+    hid:
+        type: otg
+
+    # No power button wiring on this board. See https://docs.pikvm.org/atx_board
+    atx:
+        type: disabled
+
+    msd:
+        type: otg
+
+    streamer:
+        # 0 = pass on the MJPEG frames from the dongle without re-encoding.
+        quality: 0
+        resolution:
+            default: 1920x1080
+            available:
+                - 1920x1080
+                - 1600x1200
+                - 1360x768
+                - 1280x1024
+                - 1280x960
+                - 1280x720
+                - 1024x768
+                - 800x600
+                - 720x576
+                - 720x480
+                - 640x480
+        cmd:
+            - "/usr/bin/ustreamer"
+            - "--device=/dev/kvmd-video"
+            - "--persistent"
+            - "--format=mjpeg"
+            - "--resolution={resolution}"
+            - "--desired-fps={desired_fps}"
+            - "--drop-same-frames=30"
+            - "--unix={unix}"
+            - "--unix-rm"
+            - "--unix-mode=0660"
+            - "--exit-on-parent-death"
+            - "--process-name-prefix={process_name_prefix}"
+            - "--notify-parent"
+            - "--no-log-colors"
+            - "--jpeg-sink=kvmd::ustreamer::jpeg"
+            - "--jpeg-sink-mode=0660"
+
+vnc:
+    memsink:
+        jpeg:
+            sink: "kvmd::ustreamer::jpeg"

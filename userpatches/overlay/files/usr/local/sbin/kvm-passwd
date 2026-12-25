@@ -1,0 +1,7 @@
+#!/bin/bash
+# Changes the password of the KVM web login and forgets the generated one.
+set -euo pipefail
+
+kvmd-htpasswd set --quiet "${1:-admin}"
+rm -f /root/kvm-password.txt /etc/issue.d/kvm.issue
+systemctl try-restart kvmd kvmd-nginx

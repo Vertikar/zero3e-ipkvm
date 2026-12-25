@@ -1,0 +1,116 @@
+name: Image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Shellcheck
+        run: |
+          shellcheck -x -S warning \
+            userpatches/customize-image.sh \
+            userpatches/overlay/install.sh \
+            userpatches/overlay/files/usr/local/sbin/* \
+            tests/*.sh
+
+  build:
+    needs: lint
+    # Same architecture as the board, so nothing has to run in emulation.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+
+      - name: Fetch the Armbian build framework
+        run: |
+          git init -q armbian
+          git -C armbian fetch -q --depth=1 https://github.com/armbian/build "$(cat armbian-build.ref)"
+          git -C armbian checkout -q FETCH_HEAD
+          cp -r userpatches armbian/userpatches
+
+      - name: Build the image
+        run: cd armbian && ./compile.sh zero3e-ipkvm
+
+      - name: Name the image
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then version=$REF_NAME; else version=dev-${GITHUB_SHA::8}; fi
+          mkdir out
+          mv armbian/output/images/*.img.xz "out/zero3e-ipkvm-$version.img.xz"
+          cd out && sha256sum -- *.img.xz > SHA256SUMS
+          ls -l && cat SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zero3e-ipkvm-image
+          path: out/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Keep the build logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-logs
+          path: armbian/output/logs/
+          retention-days: 7
+
+  check:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: zero3e-ipkvm-image
+          path: out
+      - name: Check the image and its first boot setup
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq device-tree-compiler
+          (cd out && sha256sum -c SHA256SUMS)
+          xz -dc out/*.img.xz > disk.img
+          sudo tests/check-image.sh disk.img
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: zero3e-ipkvm-image
+          path: out
+      - name: Attach the image to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes

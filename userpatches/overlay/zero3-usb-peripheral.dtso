@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/dts-v1/;
+/plugin/;
+
+/*
+ * The USB-C port of the Radxa Zero 3 is dual role ("otg") in the mainline
+ * device tree. Lock it to peripheral mode, so that it always shows up as a
+ * keyboard, mouse and drive on the target PC. The other USB port stays a host
+ * port for the HDMI capture dongle.
+ */
+/ {
+	fragment@0 {
+		target-path = "/usb@fcc00000";
+		__overlay__ {
+			dr_mode = "peripheral";
+			maximum-speed = "high-speed";
+		};
+	};
+};
