@@ -69,10 +69,10 @@ setup_storage() {
 		echo "start=$root_end, size=$((last - root_end)), type=linux, name=$MSD_LABEL" \
 			| sfdisk --no-reread --no-tell-kernel --force --append "$disk"
 		partx --update "$disk"
-		udevadm settle
 		msd=$(find_msd "$disk")
-		[ -n "$msd" ] || { log "The new partition did not appear"; return 1; }
 	fi
+	timeout 30 sh -c 'until [ -b "$1" ]; do sleep 0.5; done' sh "$msd" \
+		|| { log "The partition $msd did not appear"; return 1; }
 	resize2fs "$root"
 
 	if [ -z "$(blkid -p -o value -s TYPE "$msd" || true)" ]; then
@@ -88,8 +88,9 @@ setup_storage() {
 	kvmd-helper-otgmsd-remount ro
 }
 
+# Reads the partition table itself, because lsblk depends on udev being done.
 find_msd() {  # <disk>
-	lsblk -nrpo NAME,PARTLABEL "$1" | awk -v label="$MSD_LABEL" '$2 == label {print $1}'
+	sfdisk --dump "$1" | awk -v name="name=\"$MSD_LABEL\"" 'index($0, name) {print $1}'
 }
 
 failed=0

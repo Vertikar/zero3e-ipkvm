@@ -29,6 +29,11 @@ LOOP=$(losetup -fP --show "$IMAGE")
 udevadm settle
 ROOT=${LOOP}p1
 mount "$ROOT" "$MNT"
+for dir in proc sys dev; do
+	mount --rbind "/$dir" "$MNT/$dir"
+	mount --make-rslave "$MNT/$dir"
+done
+mount -t tmpfs tmpfs "$MNT/run"
 
 echo "== Boot files"
 KERNEL_CONFIG=$(find "$MNT/boot" -name 'config-*' | head -n1)
@@ -57,11 +62,6 @@ for unit in kvm-firstboot kvmd-otg kvmd-nbd kvmd kvmd-nginx tailscaled; do
 done
 
 echo "== First boot on a 20 GB card"
-for dir in proc sys dev; do
-	mount --rbind "/$dir" "$MNT/$dir"
-	mount --make-rslave "$MNT/$dir"
-done
-mount -t tmpfs tmpfs "$MNT/run"
 in_image /usr/local/sbin/kvm-firstboot
 expect "first boot finished" test -e "$MNT/var/lib/kvm-firstboot.done"
 sfdisk --verify "$LOOP"
