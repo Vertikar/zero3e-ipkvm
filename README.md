@@ -6,8 +6,8 @@ dongle. It combines [Armbian](https://github.com/armbian/build),
 [ustreamer](https://github.com/pikvm/ustreamer) from the PiKVM project, and
 [Tailscale](https://tailscale.com).
 
-**Status: early development. On the board, booting, the network and video work.
-The USB keyboard, mouse and drive have only been tested in emulation.**
+**Status: early development. On the board, booting, the network, video and the
+USB keyboard work. The mouse and drive have only been tested in emulation.**
 This is not an official PiKVM, Radxa, Armbian or Tailscale project.
 
 ## Wiring
@@ -25,6 +25,8 @@ This is not an official PiKVM, Radxa, Armbian or Tailscale project.
 3. Read the generated web password with `cat /root/kvm-password.txt`, and open
    `https://<address>/` as user `admin`. Change it with `kvm-passwd`.
 4. Run `tailscale up` to join your tailnet.
+
+Boot and shutdown messages are on the serial console (1500000 baud).
 
 Settings go in `/etc/kvmd/override.yaml`. The
 [PiKVM documentation](https://docs.pikvm.org) applies to most of them.

@@ -42,6 +42,8 @@ for option in USB_DWC3 USB_CONFIGFS_F_HID USB_CONFIGFS_MASS_STORAGE USB_CONFIGFS
 	expect "kernel has $option" grep -E "^CONFIG_$option=[ym]" "$KERNEL_CONFIG"
 done
 expect "USB overlay is enabled" grep -x 'user_overlays=zero3-usb-peripheral' "$MNT/boot/armbianEnv.txt"
+expect "kernel messages are on" grep -x 'verbosity=7' "$MNT/boot/armbianEnv.txt"
+expect "boot messages go to the serial port" grep -x 'console=serial' "$MNT/boot/armbianEnv.txt"
 fdtoverlay -i "$MNT/boot/dtb/rockchip/rk3566-radxa-zero-3e.dtb" -o /tmp/merged.dtb \
 	"$MNT/boot/overlay-user/zero3-usb-peripheral.dtbo"
 [ "$(fdtget /tmp/merged.dtb /usb@fcc00000 dr_mode)" = peripheral ] || fail "USB-C port mode"

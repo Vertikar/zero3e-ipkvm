@@ -157,6 +157,10 @@ install_board_files() {
 		dtc -@ -I dts -O dtb -o /boot/overlay-user/zero3-usb-peripheral.dtbo \
 			"$HERE/zero3-usb-peripheral.dtso"
 		echo 'user_overlays=zero3-usb-peripheral' >> /boot/armbianEnv.txt
+		# Show the whole boot and shutdown on the serial port. By default the
+		# kernel is silent and the service messages go to the board's HDMI port.
+		sed -i '/^verbosity=/d; /^console=/d' /boot/armbianEnv.txt
+		printf '%s\n' verbosity=7 console=serial >> /boot/armbianEnv.txt
 	elif [ "${ALLOW_NO_BOOT:-no}" != yes ]; then
 		echo "/boot/armbianEnv.txt is missing" >&2
 		exit 1
