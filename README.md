@@ -49,4 +49,6 @@ cd armbian && ./compile.sh zero3e-ipkvm
 | `userpatches/overlay/versions.env` | Pinned kvmd, ustreamer and libnfs commits |
 | `userpatches/overlay/install.sh` | Installs everything into the image |
 | `userpatches/overlay/files/` | Files copied into the image as they are |
-| `tests/check-image.sh` | Checks run on every built image |
+| `tests/check-image.sh` | Checks the files of a built image and its first boot setup |
+| `tests/boot-test.sh` | Boots a built image in QEMU, without the board's own hardware |
+| `tests/web-test.js` | Logs in to the web interface with a browser, used by the boot test |

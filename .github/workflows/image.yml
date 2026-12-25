@@ -97,9 +97,37 @@ jobs:
           xz -dc out/*.img.xz > disk.img
           sudo tests/check-image.sh disk.img
 
+  boot:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: zero3e-ipkvm-image
+          path: out
+      - name: Install QEMU and a browser
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-arm ipxe-qemu sshpass
+          npm install --no-save --no-package-lock playwright@1.63.0
+          sudo npx playwright install --with-deps chromium
+      - name: Boot the image and test the web interface
+        run: |
+          xz -dc out/*.img.xz > disk.img
+          sudo "PATH=$PATH" tests/boot-test.sh disk.img results
+      - name: Keep the console log and screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: boot-test
+          path: results/
+          retention-days: 14
+
   release:
     if: github.ref_type == 'tag'
-    needs: check
+    needs: [check, boot]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
