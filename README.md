@@ -1,0 +1,52 @@
+# zero3e-ipkvm
+
+An open-source IP-KVM image for the Radxa Zero 3E with a USB HDMI capture
+dongle. It combines [Armbian](https://github.com/armbian/build),
+[kvmd](https://github.com/pikvm/kvmd) and
+[ustreamer](https://github.com/pikvm/ustreamer) from the PiKVM project, and
+[Tailscale](https://tailscale.com).
+
+**Status: early development. The image has not been tested on hardware yet.**
+This is not an official PiKVM, Radxa, Armbian or Tailscale project.
+
+## Wiring
+
+- The USB-C OTG port goes to the target PC (keyboard, mouse, virtual drive).
+- The HDMI capture dongle goes into the other USB-C port.
+- Ethernet goes to your network.
+
+## First boot
+
+1. Flash the `.img.xz` from the workflow run or the release to a microSD card.
+   Use 16 GB or more, to have room for ISO files.
+2. Boot the board and log in with SSH as `root`, password `1234`. Armbian asks
+   for a new password right away. Do this on a trusted network.
+3. Read the generated web password with `cat /root/kvm-password.txt`, and open
+   `https://<address>/` as user `admin`. Change it with `kvm-passwd`.
+4. Run `tailscale up` to join your tailnet.
+
+Settings go in `/etc/kvmd/override.yaml`. The
+[PiKVM documentation](https://docs.pikvm.org) applies to most of them.
+
+## Building
+
+GitHub Actions builds the image for every pull request and push to `main`, and
+attaches it to a release for every `v*` tag. To build locally, on a machine
+that can run the Armbian framework:
+
+```sh
+git init armbian
+git -C armbian fetch --depth=1 https://github.com/armbian/build "$(cat armbian-build.ref)"
+git -C armbian checkout FETCH_HEAD
+cp -r userpatches armbian/userpatches
+cd armbian && ./compile.sh zero3e-ipkvm
+```
+
+| Path | Contents |
+| --- | --- |
+| `armbian-build.ref` | Pinned commit of the Armbian build framework |
+| `userpatches/config-zero3e-ipkvm.conf` | Board, kernel and OS release |
+| `userpatches/overlay/versions.env` | Pinned kvmd, ustreamer and libnfs commits |
+| `userpatches/overlay/install.sh` | Installs everything into the image |
+| `userpatches/overlay/files/` | Files copied into the image as they are |
+| `tests/check-image.sh` | Checks run on every built image |

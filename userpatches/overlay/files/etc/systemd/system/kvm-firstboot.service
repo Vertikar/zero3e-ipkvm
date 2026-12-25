@@ -1,0 +1,14 @@
+[Unit]
+Description=KVM first boot setup (password, certificates, ISO partition)
+ConditionPathExists=!/var/lib/kvm-firstboot.done
+After=local-fs.target systemd-udevd.service systemd-tmpfiles-setup.service
+Before=kvmd-otg.service kvmd-nbd.service kvmd.service kvmd-nginx.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/kvm-firstboot
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=multi-user.target
