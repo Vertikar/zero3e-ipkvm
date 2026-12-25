@@ -110,6 +110,11 @@ install_kvmd() {
 	find /usr/share/kvmd/web -name '*.pug' -delete
 	cp -R "$src"/configs/* "$cfg/"
 
+	# kvmd looks for the OCR data where Arch has it, and exits when a browser
+	# opens the KVM page without it.
+	ln -sfn /usr/share/tesseract-ocr/5/tessdata /usr/share/tessdata
+	test -s /usr/share/tessdata/eng.traineddata
+
 	mkdir -p /etc/kvmd/{nginx,vnc}/ssl /etc/kvmd/override.d
 	install -m644 -t /etc/kvmd/nginx "$cfg"/nginx/*.conf*
 	install -m644 -t /etc/kvmd "$cfg"/kvmd/{meta.yaml,override.yaml,web.css}
