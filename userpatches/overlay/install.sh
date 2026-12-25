@@ -91,6 +91,7 @@ install_kvmd() {
 	log "Installing kvmd $KVMD_VERSION"
 	local src="$WORK/kvmd" cfg=/usr/share/kvmd/configs.default unit
 	fetch_commit "$KVMD_REPO" "$KVMD_COMMIT" "$src"
+	git -C "$src" apply "$HERE/patches/kvmd-mainline-gadget.patch"
 
 	/opt/kvmd/bin/pip install --no-deps --no-index --no-build-isolation "$src"
 	ln -sf /opt/kvmd/bin/kvmd* /usr/bin/

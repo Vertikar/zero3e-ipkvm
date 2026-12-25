@@ -6,7 +6,8 @@ dongle. It combines [Armbian](https://github.com/armbian/build),
 [ustreamer](https://github.com/pikvm/ustreamer) from the PiKVM project, and
 [Tailscale](https://tailscale.com).
 
-**Status: early development. The image has not been tested on hardware yet.**
+**Status: early development. On the board, booting, the network and video work.
+The USB keyboard, mouse and drive have only been tested in emulation.**
 This is not an official PiKVM, Radxa, Armbian or Tailscale project.
 
 ## Wiring
@@ -27,6 +28,13 @@ This is not an official PiKVM, Radxa, Armbian or Tailscale project.
 
 Settings go in `/etc/kvmd/override.yaml`. The
 [PiKVM documentation](https://docs.pikvm.org) applies to most of them.
+
+## Known limits
+
+- An ISO file larger than 2.2 GiB can't be used in CD-ROM mode, because the
+  mainline kernel cuts it off. Use Flash mode for it. Most Linux ISO files boot
+  that way, Windows ISO files don't.
+- A key press can't wake up a sleeping PC.
 
 ## Building
 
@@ -49,6 +57,8 @@ cd armbian && ./compile.sh zero3e-ipkvm
 | `userpatches/overlay/versions.env` | Pinned kvmd, ustreamer and libnfs commits |
 | `userpatches/overlay/install.sh` | Installs everything into the image |
 | `userpatches/overlay/files/` | Files copied into the image as they are |
+| `userpatches/overlay/patches/` | Changes to kvmd, applied during the build |
 | `tests/check-image.sh` | Checks the files of a built image and its first boot setup |
 | `tests/boot-test.sh` | Boots a built image in QEMU, without the board's own hardware |
 | `tests/web-test.js` | Logs in to the web interface with a browser, used by the boot test |
+| `tests/usb-test.py` | Tests the USB keyboard, mouse and drive on a virtual USB port, used by the boot test |

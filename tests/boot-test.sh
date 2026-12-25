@@ -4,7 +4,8 @@
 #
 # QEMU has no model of the RK3566. This uses the image's own kernel and root
 # filesystem on a generic arm64 machine, so U-Boot, the device tree, the USB
-# gadget (keyboard, mouse, drive) and video capture are NOT tested here.
+# controller and video capture are NOT tested here. The USB keyboard, mouse and
+# drive are tested on a virtual controller instead.
 set -euo pipefail
 
 IMAGE=$1
@@ -81,7 +82,7 @@ check_services() {
 		}
 		ok "$unit is running"
 	done
-	# kvmd-otg needs the board's USB controller.
+	# kvmd-otg needs a USB controller, usb-test.py adds a virtual one.
 	failed=$(board systemctl list-units --failed --plain --no-legend \
 		| awk '$1 != "kvmd-otg.service" {print $1}')
 	if [ -n "$failed" ]; then
@@ -123,6 +124,11 @@ password=$(board cat /root/kvm-password.txt)
 KVM_PASSWORD=$password node "$TESTS/web-test.js" "https://127.0.0.1:$WEB_PORT" "$OUT"
 [ "$(board systemctl show -P NRestarts kvmd)" = 0 ] || fail "kvmd crashed and was restarted"
 ok "kvmd did not restart"
+
+ssh_once python3 -u - < "$TESTS/usb-test.py" || {
+	board journalctl --no-pager -b -u kvmd-otg -u kvmd | tail -n 80
+	fail "the USB keyboard, mouse or drive does not work"
+}
 
 echo "== Reboot"
 SECONDS=0
