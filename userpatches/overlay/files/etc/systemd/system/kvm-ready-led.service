@@ -1,0 +1,12 @@
+[Unit]
+Description=Show on the LED that the KVM is ready
+After=kvmd-otg.service kvmd.service kvmd-nginx.service
+
+[Service]
+# Not "oneshot": this waits for the KVM, and must not hold up the boot.
+Type=exec
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/kvm-ready-led
+
+[Install]
+WantedBy=multi-user.target

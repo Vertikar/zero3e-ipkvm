@@ -129,6 +129,10 @@ ssh_once python3 -u - < "$TESTS/usb-test.py" || {
 	board journalctl --no-pager -b -u kvmd-otg -u kvmd | tail -n 80
 	fail "the USB keyboard, mouse or drive does not work"
 }
+ssh_once python3 -u - < "$TESTS/led-test.py" || {
+	board journalctl --no-pager -b -u kvm-ready-led | tail -n 20
+	fail "the LED does not show that the KVM is ready"
+}
 
 echo "== Reboot"
 SECONDS=0

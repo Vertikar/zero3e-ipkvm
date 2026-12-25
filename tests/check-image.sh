@@ -59,7 +59,7 @@ echo "== Nothing secret or shared between devices"
 ok "no web password, TLS key or Tailscale identity"
 
 echo "== Services"
-for unit in kvm-firstboot kvmd-otg kvmd-nbd kvmd kvmd-nginx tailscaled; do
+for unit in kvm-firstboot kvmd-otg kvmd-nbd kvmd kvmd-nginx kvm-ready-led tailscaled; do
 	expect "$unit is enabled" in_image systemctl is-enabled "$unit"
 done
 

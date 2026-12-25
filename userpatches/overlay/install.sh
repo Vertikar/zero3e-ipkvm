@@ -188,7 +188,10 @@ enable_services() {
 	# kvmd-nginx runs its own instance with its own configuration.
 	systemctl disable nginx
 	systemctl mask nginx
-	systemctl enable kvm-firstboot kvmd-otg kvmd-nbd kvmd kvmd-nginx
+	systemctl enable kvm-firstboot kvmd-otg kvmd-nbd kvmd kvmd-nginx kvm-ready-led
+	# This restores the LED state of the last shutdown, and would show the
+	# "ready" signal during the whole boot.
+	systemctl mask armbian-led-state
 }
 
 check() {

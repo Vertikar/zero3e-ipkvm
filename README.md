@@ -26,6 +26,9 @@ This is not an official PiKVM, Radxa, Armbian or Tailscale project.
    `https://<address>/` as user `admin`. Change it with `kvm-passwd`.
 4. Run `tailscale up` to join your tailnet.
 
+The LED shows a double flash over and over while the board starts. When the KVM
+is ready, it flashes twice more slowly and stays on.
+
 Boot and shutdown messages are on the serial console (1500000 baud).
 
 Settings go in `/etc/kvmd/override.yaml`. The
@@ -65,4 +68,5 @@ cd armbian && ./compile.sh zero3e-ipkvm
 | `tests/check-image.sh` | Checks the files of a built image and its first boot setup |
 | `tests/boot-test.sh` | Boots a built image in QEMU, without the board's own hardware |
 | `tests/web-test.js` | Logs in to the web interface with a browser, used by the boot test |
+| `tests/led-test.py` | Tests the LED signal with a virtual LED, used by the boot test |
 | `tests/usb-test.py` | Tests the USB keyboard, mouse and drive on a virtual USB port, used by the boot test |
