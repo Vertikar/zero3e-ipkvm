@@ -6,8 +6,8 @@ dongle. It combines [Armbian](https://github.com/armbian/build),
 [ustreamer](https://github.com/pikvm/ustreamer) from the PiKVM project, and
 [Tailscale](https://tailscale.com).
 
-**Status: early development. On the board, booting, the network, video and the
-USB keyboard work. The mouse and drive have only been tested in emulation.**
+**Status: early development. On the board, booting, the network, video, the USB
+keyboard and mouse, and ISO files in CD-ROM mode work.**
 This is not an official PiKVM, Radxa, Armbian or Tailscale project.
 
 ## Wiring
@@ -33,9 +33,11 @@ Settings go in `/etc/kvmd/override.yaml`. The
 
 ## Known limits
 
-- An ISO file larger than 2.2 GiB can't be used in CD-ROM mode, because the
-  mainline kernel cuts it off. Use Flash mode for it. Most Linux ISO files boot
-  that way, Windows ISO files don't.
+- An ISO file of 2.2 GiB or more is always connected in Flash mode, because the
+  mainline kernel can't show it as a DVD. Most Linux ISO files boot that way,
+  Windows ISO files don't.
+- Switching the drive between CD-ROM and Flash mode disconnects the USB keyboard
+  and mouse for a few seconds.
 - A key press can't wake up a sleeping PC.
 
 ## Building

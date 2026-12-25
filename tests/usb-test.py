@@ -120,19 +120,27 @@ def expect_event(device, action, wanted):
     raise SystemExit(f"FAIL: the expected event did not arrive on {device}")
 
 
-def drive_with_medium():
-    for path in glob.glob("/sys/block/sr*"):
+def find_drive(pattern, size):
+    """Returns the target PC's drive of this kind, once it has the image."""
+    for path in glob.glob(f"/sys/block/{pattern}"):
         if "/vhci_hcd" not in os.path.realpath(path):
             continue
         name = f"/dev/{os.path.basename(path)}"
         try:
             # Opening it makes the kernel look for a new medium.
             with open(name, "rb") as file:
-                if file.seek(0, os.SEEK_END) > 0:
+                if file.seek(0, os.SEEK_END) == size:
                     return name
         except OSError:
             pass
     return None
+
+
+def check_contents(drive, data):
+    with open(drive, "rb") as file:
+        read = file.read()
+    if hashlib.sha256(read).digest() != hashlib.sha256(data).digest():
+        raise SystemExit(f"FAIL: {drive} does not have the contents of the image")
 
 
 def main():
@@ -164,12 +172,19 @@ def main():
     api(f"msd/write?image={IMAGE}", data)
     api(f"msd/set_params?image={IMAGE}&cdrom=1&rw=0")
     api("msd/set_connected?connected=1")
-    drive = wait_for("CD-ROM drive with a medium", drive_with_medium)
-    with open(drive, "rb") as file:
-        read = file.read()
-    if hashlib.sha256(read).digest() != hashlib.sha256(data).digest():
-        raise SystemExit(f"FAIL: {drive} does not have the contents of the image")
+    check_contents(wait_for("CD-ROM drive", lambda: find_drive("sr*", len(data))), data)
     print("ok: an uploaded ISO file can be read as a CD on the target PC")
+    api("msd/set_connected?connected=0")
+
+    # A host doesn't notice a change of the drive type until the USB device is
+    # plugged in again. kvmd does that, and it breaks our virtual cable.
+    api("msd/set_params?cdrom=0")
+    api("msd/set_connected?connected=1")
+    wait_for("USB disconnect", lambda: not usb_inputs())
+    plug_in()
+    check_contents(wait_for("flash drive", lambda: find_drive("sd*", len(data))), data)
+    print("ok: in Flash mode, the same file is a flash drive on the target PC")
+    wait_for("USB keyboard and mouse", usb_inputs)
     api("msd/set_connected?connected=0")
     api(f"msd/remove?image={IMAGE}")
 
