@@ -1,0 +1,45 @@
+Work with the mainline kernel's USB gadget drivers.
+
+kvmd expects three gadget attributes that only PiKVM's patched kernel has, and
+kvmd-otg stops at the first one that is missing. Skip them instead. What is lost
+is the name of the HID interfaces, waking up a sleeping PC with a key press, and
+a separate drive name in CD-ROM mode.
+
+diff --git a/kvmd/apps/otg/__init__.py b/kvmd/apps/otg/__init__.py
+index e7d319a..c608900 100644
+--- a/kvmd/apps/otg/__init__.py
++++ b/kvmd/apps/otg/__init__.py
+@@ -79,8 +79,11 @@ def _unlink(path: str, optional: bool=False) -> None:
+     os.unlink(path)
+ 
+ 
+-def _write(path: str, value: (str | bytes | int)) -> None:
++def _write(path: str, value: (str | bytes | int), optional: bool=False) -> None:
+     logger = get_logger()
++    if optional and not os.access(path, os.F_OK):
++        logger.info("WRITE --- [SKIPPED] %s", path)
++        return
+     logger.info("WRITE --- %s", path)
+     is_bin = isinstance(value, bytes)
+     with open(path, ("wb" if is_bin else "w")) as file:
+@@ -306,9 +309,9 @@ class _GadgetConfig:
+     def __add_hid(self, desc: str, starter: list[str], start: bool, name: str, remote_wakeup: bool, hid: Hid) -> None:
+         func = f"hid.usb{self.__hid_instance}"
+         func_path = self.__create_function(func)
+-        _write(join(func_path, "function_name"), name)
++        _write(join(func_path, "function_name"), name, optional=True)
+         _write(join(func_path, "no_out_endpoint"), 1)
+-        _write(join(func_path, "wakeup_on_write"), int(remote_wakeup))
++        _write(join(func_path, "wakeup_on_write"), int(remote_wakeup), optional=True)
+         _write(join(func_path, "protocol"), hid.protocol)
+         _write(join(func_path, "subclass"), hid.subclass)
+         _write(join(func_path, "report_length"), hid.report_length)
+@@ -338,7 +341,7 @@ class _GadgetConfig:
+         _write(join(func_path, "lun.0/ro"), int(not rw))
+         _write(join(func_path, "lun.0/removable"), int(removable))
+         _write(join(func_path, "lun.0/nofua"), int(not fua))
+-        _write(join(func_path, "lun.0/inquiry_string_cdrom"), inquiry_string_cdrom)
++        _write(join(func_path, "lun.0/inquiry_string_cdrom"), inquiry_string_cdrom, optional=True)
+         _write(join(func_path, "lun.0/inquiry_string"), inquiry_string_flash)
+         if image_path:
+             _write(join(func_path, "lun.0/file"), image_path)

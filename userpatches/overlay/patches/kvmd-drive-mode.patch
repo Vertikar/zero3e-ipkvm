@@ -1,0 +1,118 @@
+Make the CD-ROM and Flash modes of the virtual drive work on a running host.
+
+A host asks for the type of the drive only once, when it finds the USB device.
+After a mode change it kept treating the drive as the old type. Replug the USB
+device when the type changes. The keyboard and mouse are gone for a second or
+two while that happens.
+
+Also use Flash mode for images that are too big for CD-ROM mode on the mainline
+kernel, which has no DVD support.
+
+diff --git a/kvmd/apps/otg/__init__.py b/kvmd/apps/otg/__init__.py
+index c608900..0e1783c 100644
+--- a/kvmd/apps/otg/__init__.py
++++ b/kvmd/apps/otg/__init__.py
+@@ -522,6 +522,7 @@ def _cmd_start(config: Section) -> None:  # pylint: disable=too-many-statements,
+     _write(join(gadget_path, "UDC"), udc)
+     time.sleep(co.init_delay)
+     _chown(join(gadget_path, "UDC"), co.user)
++    _chown(f"/sys/class/udc/{udc}/soft_connect", co.user)
+     _chown(profile_path, co.user)
+ 
+     logger.info("Ready to work")
+diff --git a/kvmd/plugins/msd/otg/__init__.py b/kvmd/plugins/msd/otg/__init__.py
+index ef1e87f..ff6b436 100644
+--- a/kvmd/plugins/msd/otg/__init__.py
++++ b/kvmd/plugins/msd/otg/__init__.py
+@@ -226,7 +226,7 @@ class Plugin(BaseMsd):  # pylint: disable=too-many-instance-attributes
+             try:
+                 self.__reset = True
+                 self.__drive.set_image_path("")
+-                self.__drive.set_cdrom_flag(False)
++                await self.__drive.set_cdrom_flag(False)
+                 self.__drive.set_rw_flag(False)
+                 await self.__storage.remount_ro()
+             except Exception:
+@@ -323,7 +323,7 @@ class Plugin(BaseMsd):  # pylint: disable=too-many-instance-attributes
+                     raise MsdImageNotSelected()
+ 
+             self.__drive.set_rw_flag(vd.rw)
+-            self.__drive.set_cdrom_flag(vd.cdrom)
++            await self.__drive.set_cdrom_flag(vd.cdrom)
+             self.__drive.set_image_path(path)
+             vd.connected = True
+ 
+diff --git a/kvmd/plugins/msd/otg/drive.py b/kvmd/plugins/msd/otg/drive.py
+index 7fc5876..2b27d2c 100644
+--- a/kvmd/plugins/msd/otg/drive.py
++++ b/kvmd/plugins/msd/otg/drive.py
+@@ -23,6 +23,8 @@
+ import os
+ import errno
+ 
++from ....logging import get_logger
++
+ from .... import usb
+ 
+ from .. import MsdOperationError
+@@ -46,7 +48,8 @@ class MsdLockedError(MsdOperationError):
+ 
+ # =====
+ def is_cdromable(size: int) -> bool:
+-    return (size < 33_957_083_136)
++    # The mainline kernel cuts off CD images at 256 * 60 * 75 sectors.
++    return (size < 256 * 60 * 75 * 2048)
+ 
+ 
+ # =====
+@@ -93,8 +96,16 @@ class Drive:
+         path = self.__get_param("file")
+         return (os.path.normpath(path) if path else "")
+ 
+-    def set_cdrom_flag(self, flag: bool) -> None:
++    async def set_cdrom_flag(self, flag: bool) -> None:
++        if flag == self.get_cdrom_flag():
++            return
+         self.__set_param("cdrom", str(int(flag)))
++        # The host only asks for the type of the drive when it finds
++        # the USB device, so it has to find it again.
++        try:
++            await usb.replug()
++        except OSError:
++            get_logger(0).exception("Can't replug the USB device to change the drive type")
+ 
+     def get_cdrom_flag(self) -> bool:
+         return bool(int(self.__get_param("cdrom")))
+diff --git a/kvmd/usb.py b/kvmd/usb.py
+index 977bfd9..e301a4f 100644
+--- a/kvmd/usb.py
++++ b/kvmd/usb.py
+@@ -21,6 +21,7 @@
+ 
+ 
+ import os
++import asyncio
+ 
+ from typing import Final
+ 
+@@ -67,6 +68,20 @@ def is_udc_configured() -> bool:
+     return False
+ 
+ 
++async def replug() -> None:
++    # Looks like unplugging and plugging in the cable to the host
++    with open(get_gadget_path(G_UDC)) as file:
++        udc = file.read().strip()
++    path = f"{env.SYSFS_PREFIX}/sys/class/udc/{udc}/soft_connect"
++    with open(path, "w") as file:
++        file.write("disconnect")
++    try:
++        await asyncio.sleep(1)
++    finally:
++        with open(path, "w") as file:
++            file.write("connect")
++
++
+ # =====
+ def make_inquiry_string(vendor: str, product: str, revision: str) -> str:
+     # Vendor: 8 ASCII chars
