@@ -35,8 +35,11 @@ fail() {
 	exit 1
 }
 
+# The keepalives end a connection that the board dropped without a word, which
+# can happen in a reboot. Without them, SSH waits forever.
 ssh_once() {
 	sshpass -p 1234 ssh -p "$SSH_PORT" -o ConnectTimeout=20 -o LogLevel=ERROR \
+		-o ServerAliveInterval=15 -o ServerAliveCountMax=8 \
 		-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
 		root@127.0.0.1 "$@"
 }
